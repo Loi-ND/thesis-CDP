@@ -17,7 +17,7 @@ CURRENT_TIME = datetime.now()
 SOURCE_TOPIC = "raw-events"
 TARGET_TOPIC = "customer-events"
 
-TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 consumer = KafkaConsumer(
     SOURCE_TOPIC,

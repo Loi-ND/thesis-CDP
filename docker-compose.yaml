@@ -75,14 +75,14 @@ services:
           --no-browser \
           --allow-root \
           --ServerApp.token=spark123
-
     volumes:
       - ./notebooks:/workspace/notebooks
+
   kafdrop:
     image: obsidiandynamics/kafdrop:4.2.0
     container_name: kafdrop
     ports:
-    - 9000:9000
+    - 8999:9000
     deploy:
       resources:
         limits:
@@ -112,6 +112,44 @@ services:
       - 9091:9091
     command: ["/bin/bash", "/entrypoint.sh"]
   
+  # kafka-connect:
+  #   image: loind31/kafka-connect-s3:v0
+  #   container_name: kafka-connect
+  #   hostname: kafka-connect
+  #   ports:
+  #     - "8083:8083"
+  #   environment:
+  #     # Kafka broker
+  #     CONNECT_BOOTSTRAP_SERVERS: "kafka-server:9091"
+
+  #     # Kafka Connect distributed mode
+  #     CONNECT_GROUP_ID: "kafka-connect-cluster"
+
+  #     CONNECT_CONFIG_STORAGE_TOPIC: "_connect-configs"
+  #     CONNECT_OFFSET_STORAGE_TOPIC: "_connect-offsets"
+  #     CONNECT_STATUS_STORAGE_TOPIC: "_connect-status"
+
+  #     CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: 1
+  #     CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: 1
+  #     CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: 1
+
+  #     # Internal converters
+  #     CONNECT_KEY_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
+  #     CONNECT_VALUE_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
+
+  #     CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+  #     CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+
+  #     # REST API
+  #     CONNECT_REST_PORT: 8083
+  #     CONNECT_REST_ADVERTISED_HOST_NAME: "kafka-connect"
+
+  #     # Plugin directory
+  #     CONNECT_PLUGIN_PATH: "/usr/share/java,/usr/share/confluent-hub-components"
+
+  #   depends_on:
+  #     - kafka-server
+  
   postgres:
     image: postgres:16-alpine
     container_name: postgres
@@ -130,6 +168,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      
   airflow:
     image: loind31/airflow:v1
     container_name: airflow
@@ -138,6 +177,8 @@ services:
       - 8080:8080
     cpus: 1
     mem_limit: 2g
+    env_file:
+      - ./env/airflow.env
     command: ["/bin/bash", "/workspace/airflow-entrypoint.sh"]
     volumes:
       - ./infra/airflow/home:/workspace/airflow
@@ -146,6 +187,7 @@ services:
       - ./src/transform:/workspace/transform
       - ./src/serving:/workspace/serving
       - ./infra/airflow/entrypoint.sh:/workspace/airflow-entrypoint.sh
+
   minio1:
     container_name: minio1
     hostname: minio1
@@ -168,10 +210,11 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
-    hostname: nginx
+    hostname: minio
     volumes:
       - ./infra/minio/nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
+      - "9000:9000"
       - "9001:9001"
     cpus: 1
     mem_limit: 1g
@@ -179,52 +222,52 @@ services:
       - minio1
       - minio2
   
-  starrocks-fe:
-    image: loind31/starrocks:v0
-    container_name: fe
-    hostname: fe
-    ports:
-      - 8030:8030
-      - 9030:9030
-    environment:
-      - BE_NODES=be-1,be-2
-    cpus: 1
-    mem_limit: 2g
-    volumes:
-      - ./infra/starrocks/config/fe/fe.conf:/workspace/starrocks/fe/conf/fe.conf
-      - ./infra/starrocks/scripts/fe-entrypoint.sh:/workspace/starrocks/fe/fe-entrypoint.sh
-      - metadata:/workspace/starrocks/fe/metadata
-    command: ["/bin/bash", "/workspace/starrocks/fe/fe-entrypoint.sh"]
+  # starrocks-fe:
+  #   image: loind31/starrocks:v0
+  #   container_name: fe
+  #   hostname: fe
+  #   ports:
+  #     - 8030:8030
+  #     - 9030:9030
+  #   environment:
+  #     - BE_NODES=be-1,be-2
+  #   cpus: 1
+  #   mem_limit: 2g
+  #   volumes:
+  #     - ./infra/starrocks/config/fe/fe.conf:/workspace/starrocks/fe/conf/fe.conf
+  #     - ./infra/starrocks/scripts/fe-entrypoint.sh:/workspace/starrocks/fe/fe-entrypoint.sh
+  #     - metadata:/workspace/starrocks/fe/metadata
+  #   command: ["/bin/bash", "/workspace/starrocks/fe/fe-entrypoint.sh"]
   
-  starrocks-be-1:
-    image: loind31/starrocks:v0
-    container_name: be-1
-    hostname: be-1
-    ports:
-      - 8040:8040
-      - 9050:9050
-    cpus: 1
-    mem_limit: 1g
-    volumes:
-      - ./infra/starrocks/config/be/be.conf:/workspace/starrocks/be/conf/be.conf
-      - ./infra/starrocks/scripts/be-entrypoint.sh:/workspace/starrocks/be/be-entrypoint.sh
-      - be1-data:/workspace/starrocks/be/data
-    command: ["/bin/bash", "/workspace/starrocks/be/be-entrypoint.sh"]
+  # starrocks-be-1:
+  #   image: loind31/starrocks:v0
+  #   container_name: be-1
+  #   hostname: be-1
+  #   ports:
+  #     - 8040:8040
+  #     - 9050:9050
+  #   cpus: 1
+  #   mem_limit: 1g
+  #   volumes:
+  #     - ./infra/starrocks/config/be/be.conf:/workspace/starrocks/be/conf/be.conf
+  #     - ./infra/starrocks/scripts/be-entrypoint.sh:/workspace/starrocks/be/be-entrypoint.sh
+  #     - be1-data:/workspace/starrocks/be/data
+  #   command: ["/bin/bash", "/workspace/starrocks/be/be-entrypoint.sh"]
   
-  starrocks-be-2:
-    image: loind31/starrocks:v0
-    container_name: be-2
-    hostname: be-2
-    ports:
-      - 8041:8040
-      - 9051:9050
-    cpus: 1
-    mem_limit: 1g
-    volumes:
-      - ./infra/starrocks/config/be/be.conf:/workspace/starrocks/be/conf/be.conf
-      - ./infra/starrocks/scripts/be-entrypoint.sh:/workspace/starrocks/be/be-entrypoint.sh
-      - be2-data:/workspace/starrocks/be/data
-    command: ["/bin/bash", "/workspace/starrocks/be/be-entrypoint.sh"]
+  # starrocks-be-2:
+  #   image: loind31/starrocks:v0
+  #   container_name: be-2
+  #   hostname: be-2
+  #   ports:
+  #     - 8041:8040
+  #     - 9051:9050
+  #   cpus: 1
+  #   mem_limit: 1g
+  #   volumes:
+  #     - ./infra/starrocks/config/be/be.conf:/workspace/starrocks/be/conf/be.conf
+  #     - ./infra/starrocks/scripts/be-entrypoint.sh:/workspace/starrocks/be/be-entrypoint.sh
+  #     - be2-data:/workspace/starrocks/be/data
+  #   command: ["/bin/bash", "/workspace/starrocks/be/be-entrypoint.sh"]
 
 volumes:
   kafka-data:

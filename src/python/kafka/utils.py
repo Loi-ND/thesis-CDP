@@ -1,4 +1,5 @@
 import psycopg2
+from datetime import datetime
 from typing import Any, Dict, List
 from psycopg2.extensions import connection
 
@@ -40,7 +41,8 @@ def import_initial_data_to_ops() -> None:
             CREATE TABLE IF NOT EXISTS ops.customers (
                 customer_id BIGINT PRIMARY KEY,
                 phone_number VARCHAR(20) NOT NULL,
-                email VARCHAR(255)
+                email VARCHAR(255),
+                join_date DATE
             );
         """)
 
@@ -73,7 +75,7 @@ def import_initial_data_to_ops() -> None:
         with open("/workspace/kafka/data/ops/static_customer_informations.csv", "r") as f:
             cursor.copy_expert(
                 """
-                COPY ops.customers (customer_id, phone_number, email)
+                COPY ops.customers (customer_id, phone_number, email, join_date)
                 FROM STDIN WITH CSV HEADER
                 """,
                 f
@@ -97,6 +99,57 @@ def import_initial_data_to_ops() -> None:
         cursor.close()
         conn.close()
 
+def import_ops_customers() -> None:
+    """
+    Imports customer data into the 'ops.customers' table in the PostgreSQL database.
+    """
+    conn = get_postgres_connection()
+    cursor = conn.cursor()
+
+    try:
+        with open("/workspace/kafka/data/ops/ops_customers.csv", "r") as f:
+            cursor.copy_expert(
+                """
+                COPY ops.customers (customer_id, phone_number, email, join_date)
+                FROM STDIN WITH CSV HEADER
+                """,
+                f
+            )
+        print("Customer data imported successfully into 'ops.customers' table.")
+
+        conn.commit()
+    except psycopg2.Error as e:
+        print(f"Error importing customer data: {e}")
+        conn.rollback()
+    finally:
+        cursor.close()
+        conn.close()
+
+def import_ops_orders() -> None:
+    """
+    Imports order data into the 'ops.orders' table in the PostgreSQL database.
+    """
+    conn = get_postgres_connection()
+    cursor = conn.cursor()
+
+    try:
+        with open("/workspace/kafka/data/ops/ops_orders.csv", "r") as f:
+            cursor.copy_expert(
+                """
+                COPY ops.orders (customer_id, product_id, time)
+                FROM STDIN WITH CSV HEADER
+                """,
+                f
+            )
+        print("Order data imported successfully into 'ops.orders' table.")
+
+        conn.commit()
+    except psycopg2.Error as e:
+        print(f"Error importing order data: {e}")
+        conn.rollback()
+    finally:
+        cursor.close()
+        conn.close()
 def import_initial_data_to_pos() -> None:
     """
     Imports initial data into the 'pos' table in the PostgreSQL database.
@@ -116,7 +169,8 @@ def import_initial_data_to_pos() -> None:
                 customer_id BIGINT PRIMARY KEY,
                 phone_number VARCHAR(20) NOT NULL,
                 email VARCHAR(255),
-                citizen_identification_number VARCHAR(20)
+                citizen_identification_number VARCHAR(20),
+                join_date DATE
             );
         """)
 
@@ -148,7 +202,7 @@ def import_initial_data_to_pos() -> None:
         with open("/workspace/kafka/data/pos/static_customer_informations.csv", "r") as f:
             cursor.copy_expert(
                 """
-                COPY pos.customers (customer_id, phone_number, email, citizen_identification_number)
+                COPY pos.customers (customer_id, phone_number, email, citizen_identification_number, join_date)
                 FROM STDIN WITH CSV HEADER
                 """,
                 f
@@ -164,6 +218,83 @@ def import_initial_data_to_pos() -> None:
         cursor.close()
         conn.close()
 
+def import_pos_customers() -> None:
+    """
+    Imports customer data into the 'pos.customers' table in the PostgreSQL database.
+    """
+    conn = get_postgres_connection()
+    cursor = conn.cursor()
+
+    try:
+        with open("/workspace/kafka/data/pos/pos_customers.csv", "r") as f:
+            cursor.copy_expert(
+                """
+                COPY pos.customers (customer_id, phone_number, email, citizen_identification_number, join_date)
+                FROM STDIN WITH CSV HEADER
+                """,
+                f
+            )
+        print("Customer data imported successfully into 'pos.customers' table.")
+
+        conn.commit()
+    except psycopg2.Error as e:
+        print(f"Error importing customer data: {e}")
+        conn.rollback()
+    finally:
+        cursor.close()
+        conn.close()
+
+def import_pos_orders() -> None:
+    """
+    Imports order data into the 'pos.orders' table in the PostgreSQL database.
+    """
+    conn = get_postgres_connection()
+    cursor = conn.cursor()
+
+    try:
+        with open("/workspace/kafka/data/pos/pos_orders.csv", "r") as f:
+            cursor.copy_expert(
+                """
+                COPY pos.orders (order_id, customer_id, total_amount, update_at)
+                FROM STDIN WITH CSV HEADER
+                """,
+                f
+            )
+        print("Order data imported successfully into 'pos.orders' table.")
+
+        conn.commit()
+    except psycopg2.Error as e:
+        print(f"Error importing order data: {e}")
+        conn.rollback()
+    finally:
+        cursor.close()
+        conn.close()
+
+def import_pos_order_items() -> None:
+    """
+    Imports order item data into the 'pos.order_item' table in the PostgreSQL database.
+    """
+    conn = get_postgres_connection()
+    cursor = conn.cursor()
+
+    try:
+        with open("/workspace/kafka/data/pos/pos_order_item.csv", "r") as f:
+            cursor.copy_expert(
+                """
+                COPY pos.order_item (product_id, order_id, quantity, unit_price)
+                FROM STDIN WITH CSV HEADER
+                """,
+                f
+            )
+        print("Order item data imported successfully into 'pos.order_item' table.")
+
+        conn.commit()
+    except psycopg2.Error as e:
+        print(f"Error importing order item data: {e}")
+        conn.rollback()
+    finally:
+        cursor.close()
+        conn.close()
 def process_pos_records(record: Dict[str, Any]) -> None:
     """
     Processes POS records and inserts them into the 'pos' schema in the PostgreSQL database.
@@ -178,25 +309,28 @@ def process_pos_records(record: Dict[str, Any]) -> None:
         customer_id = record.get("user_id")
         phone_number = record.get("phone_number")
         email = record.get("email")
+        join_date =  datetime.strptime(
+            record.get("event_time"),
+            "%Y-%m-%dT%H:%M:%SZ"
+        ).date()
         citizen_identification_number = record.get("citizen_identification_number")
 
         try:
             cursor.execute("""
-                INSERT INTO pos.customers (customer_id, phone_number, email, citizen_identification_number)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO pos.customers (customer_id, phone_number, email, citizen_identification_number, join_date)
+                VALUES (%s, %s, %s, %s, %s)
                 ON CONFLICT (customer_id) DO NOTHING;
-            """, (customer_id, phone_number, email, citizen_identification_number))
+            """, (customer_id, phone_number, email, citizen_identification_number, join_date))
             conn.commit()
         except psycopg2.Error as e:
             print(f"Error inserting join event: {e}")
             conn.rollback()
-    elif record.get("event_type") == "purchase" & record.get("items") != None:
+    elif record.get("event_type") == "purchase" and record.get("items") != None:
         customer_id = record.get("user_id") or record.get("customer_id")
         order_id = record.get("order_id")
         total_amount = record.get("total_amount")
         update_at = record.get("event_time")
 
-        print(record)
         order_item_records = [
             (
                 item.get("product_id"),
@@ -252,17 +386,22 @@ def process_ops_records(record: Dict[str, Any]) -> None:
         customer_id = record.get("user_id")
         phone_number = str(record.get("phone_number"))
         email = record.get("email")
+        join_date = datetime.strptime(
+            record.get("event_time"),
+            "%Y-%m-%dT%H:%M:%SZ"
+        ).date()
         try:
             cursor.execute("""
                 INSERT INTO ops.customers 
                 (
                     customer_id, 
                     phone_number, 
-                    email
+                    email, 
+                    join_date
                 )
-                VALUES (%s, %s, %s)
+                VALUES (%s, %s, %s, %s)
                 ON CONFLICT (customer_id) DO NOTHING;
-            """, (customer_id, phone_number, email))
+            """, (customer_id, phone_number, email, join_date))
             conn.commit()
         
         except psycopg2.Error as e:

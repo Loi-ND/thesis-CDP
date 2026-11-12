@@ -18,16 +18,16 @@ SOURCE_TOPIC = "raw-events"
 TARGET_TOPIC = "customer-events"
 BATCH_SIZE = 20_000
 
-TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 parser = argparse.ArgumentParser()
 parser.add_argument(
     "--start-time",
-    default="2019-10-01 00:00:00",
+    default="2019-10-01T00:00:00Z",
 )
 parser.add_argument(
     "--end-time",
-    default="2019-11-30 23:59:59",
+    default="2019-11-30T23:59:59Z",
 )
 args = parser.parse_args()
 
@@ -85,24 +85,28 @@ def send_batch(events):
 
 try:
     for message in consumer:
-        total_read += 1
         data: Dict = message.value
-        if (data.get("event_type") == "join") | (data.get("event_type") == "purchase"):
-            if data.get("system") == "pos":
-                process_pos_records(data)
-            elif data.get("system") == "ops":
-                process_ops_records(data)
-
-
         event_time_str = data["event_time"]
         event_time = datetime.strptime(
             event_time_str, TIME_FORMAT
         )
-
         if start_time <= event_time <= end_time:
-            batch.append(data)
-            total_matched += 1
+            if (data.get("event_type") == "join") or (data.get("event_type") == "purchase"):
+                if data.get("system") == "pos":
+                    process_pos_records(data)
+                elif data.get("system") == "ops":
+                    process_ops_records(data)
 
+            if (
+                (data.get("event_type") == "purchase") and
+                (data.get("system") == "ops")
+            ) or (
+                data.get("event_type") in ("view", "remove_from_cart", "cart")
+            ):
+                batch.append(data)
+                total_matched += 1
+                total_read += 1
+                
         if len(batch) >= BATCH_SIZE:
             send_batch(batch)
 

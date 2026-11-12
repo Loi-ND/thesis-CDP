@@ -1,0 +1,31 @@
+{
+  "name": "minio-s3-sink",
+  "config": {
+    "connector.class": "io.confluent.connect.s3.S3SinkConnector",
+    "tasks.max": "1",
+    "topics.dir": "",
+    "topics": "customer-events",
+    "s3.bucket.name": "bronze",
+    "store.url": "http://minio:9000",
+
+    "s3.region": "us-east-1",
+    "s3.path.style.access.enabled": "true",
+
+    "aws.access.key.id": "KQ2Cqnte2e8dVIEasRKL",
+    "aws.secret.access.key": "9zw8bjPtg3GglmllCW6PGKYhwXXwUeVpxG8eilb3",
+
+    "storage.class": "io.confluent.connect.s3.storage.S3Storage",
+    "format.class": "io.confluent.connect.s3.format.json.JsonFormat",
+
+    "partitioner.class": "io.confluent.connect.storage.partitioner.TimeBasedPartitioner",
+    "timestamp.extractor": "RecordField",
+    "timestamp.field": "event_time",
+    "partition.duration.ms": "86400000",
+    "path.format": "'year'=yyyy/'month'=MM/'day'=dd",
+    "timezone": "UTC",
+    "locale": "en-US",
+
+    "flush.size": "100000",
+    "schema.compatibility": "NONE"
+  }
+}

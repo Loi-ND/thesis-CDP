@@ -1,1 +1,1 @@
-SELECT COUNT(*) FROM pos.customers;
+SELECT count(*) FROM pos.customers WHERE join_date IS NULL;
