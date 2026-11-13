@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 from kafka import KafkaConsumer, KafkaProducer
 
-from utils import (
+from kafka.utils import (
     import_initial_data_to_pos,
     import_initial_data_to_ops,
     process_ops_records,

@@ -3,7 +3,7 @@ import time
 from datetime import datetime, timedelta
 from kafka import KafkaConsumer, KafkaProducer
 
-from utils import (
+from kafka.utils import (
     import_initial_data_to_pos,
     import_initial_data_to_ops
 )

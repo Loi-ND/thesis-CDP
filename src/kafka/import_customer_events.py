@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import ijson
 from kafka import KafkaProducer
-from utils import (
+from kafka.utils import (
     import_initial_data_to_pos,
     import_initial_data_to_ops,
     import_ops_customers,
