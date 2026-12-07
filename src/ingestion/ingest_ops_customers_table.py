@@ -2,7 +2,7 @@ import pandas as pd
 import psycopg2
 import pyarrow as pa
 import pyarrow.parquet as pq
-from datetime import datetime
+from datetime import datetime, timedelta
 import argparse 
 import os
 
@@ -30,6 +30,13 @@ parser.add_argument(
 args = parser.parse_args()
 
 ingest_date = args.ingest_date
+process_date = (
+    datetime.strptime(
+        ingest_date,
+        f"%Y-%m-%d"
+    ).date()
+    + timedelta(days=1)
+).strftime(f"%Y-%m-%d")
 # 1. PostgreSQL connection
 conn = psycopg2.connect(
     host="postgres",
@@ -41,7 +48,7 @@ conn = psycopg2.connect(
 
 # 2. Extract data
 df = pd.read_sql(
-    f"SELECT * FROM ops.customers WHERE join_date < '{ingest_date}'",
+    f"SELECT * FROM ops.customers WHERE join_date < '{process_date}'",
     conn
 )
 

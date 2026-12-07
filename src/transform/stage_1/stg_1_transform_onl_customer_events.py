@@ -4,7 +4,7 @@ import os
 from datetime import datetime
 
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import element_at, split
+from pyspark.sql.functions import element_at, split, coalesce, lit, col
 from pyspark.sql.types import (
     StructType,
     StructField,
@@ -47,7 +47,6 @@ schema = StructType([
     StructField("event_time", StringType(), True),
     StructField("event_type", StringType(), True),
     StructField("user_id", IntegerType(), True),
-    StructField("user_session", StringType(), True),
     StructField("product_id", IntegerType(), True),
     StructField("category_code", StringType(), True),
     StructField("brand", StringType(), True),
@@ -144,18 +143,29 @@ try:
         .json(input_path)
     )
 
-    df = df.repartition(4)
+    df = df.repartition(1)
 
-    # 2. Check empty data
-    if df.limit(1).count() == 0:
-        raise ValueError(f"No records found for {date_str}")
 
     # 3. Extract the last category level
+    df = df.repartition(1)
+    
+    # 2. Extract the last category level
     df = df.withColumn(
         "category_code",
-        element_at(split("category_code", r"\."), -1)
+        coalesce(
+            element_at(split("category_code", r"\."), -1),
+            lit("Unknown")
+        )
     )
 
+    # 3. Handle null brand
+    df = df.withColumn(
+        "brand",
+        coalesce(
+            col("brand"),
+            lit("Unknown")
+        )
+    )
     # 4. Write Silver Parquet
     (
         df.write

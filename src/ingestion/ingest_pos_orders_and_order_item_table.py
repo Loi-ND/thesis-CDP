@@ -52,10 +52,10 @@ ingest_date = datetime.strptime(
 ).date()
 
 # Extract data from the previous day
-data_date = ingest_date - timedelta(days=1)
+process_date = ingest_date + timedelta(days=1)
 
-start_time = f"{data_date.isoformat()}T00:00:00Z"
-end_time = f"{ingest_date.isoformat()}T00:00:00Z"
+start_time = f"{ingest_date.isoformat()}T00:00:00Z"
+end_time = f"{process_date.isoformat()}T00:00:00Z"
 
 year = ingest_date.strftime("%Y")
 month = ingest_date.strftime("%m")

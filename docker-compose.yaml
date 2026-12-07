@@ -54,10 +54,11 @@ services:
     hostname: jupyter
 
     cpus: 2
-    mem_limit: 3g
+    mem_limit: 5g
 
     ports:
       - "8888:8888"
+      - 4040:4040
 
     environment:
       JUPYTER_TOKEN: "spark123"
@@ -74,7 +75,8 @@ services:
           --port=8888 \
           --no-browser \
           --allow-root \
-          --ServerApp.token=spark123
+          --ServerApp.token=spark123 \
+          --notebook-dir=/workspace/notebooks
     volumes:
       - ./notebooks:/workspace/notebooks
 

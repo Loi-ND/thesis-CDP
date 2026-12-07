@@ -2,7 +2,7 @@
 #!/bin/bash
 
 START_DATE="2019-10-01"
-END_DATE="2019-12-01"
+END_DATE="2019-11-30"
 
 PYTHON="/workspace/airflow/.venv/bin/python"
 SCRIPT="/workspace/ingestion/ingest_ops_customers_table.py"

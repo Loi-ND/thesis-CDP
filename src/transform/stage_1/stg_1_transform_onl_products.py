@@ -4,7 +4,7 @@ import os
 from datetime import datetime
 
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import element_at, split
+from pyspark.sql.functions import element_at, split, coalesce, lit, col
 
 
 def validate_date(value):
@@ -135,6 +135,11 @@ try:
     df = df.withColumn(
         "category_code",
         element_at(split("category_code", r"\."), -1)
+    )
+
+    df = df.withColumn(
+        "brand",
+        coalesce(col("brand"), lit("Unknown"))
     )
 
     # 4. Write Silver Parquet

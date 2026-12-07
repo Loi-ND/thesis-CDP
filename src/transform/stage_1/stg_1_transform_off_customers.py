@@ -4,6 +4,15 @@ import os
 from datetime import datetime
 
 from pyspark.sql import SparkSession
+from pyspark.sql.functions import col, regexp_replace
+from pyspark.sql.types import (
+    StructType,
+    StructField,
+    StringType,
+    IntegerType,
+    LongType,
+    DateType
+)
 
 
 def validate_date(value):
@@ -14,6 +23,39 @@ def validate_date(value):
         raise argparse.ArgumentTypeError(
             f"Invalid date: '{value}'. Expected format: YYYY-MM-DD"
         )
+    
+def get_fs(spark: SparkSession):
+    hadoop_conf = spark.sparkContext._jsc.hadoopConfiguration()
+
+    return spark._jvm.org.apache.hadoop.fs.FileSystem.get(
+        spark._jvm.java.net.URI("s3a://silver"),
+        hadoop_conf
+    )
+
+def replace_directory(fs, temp_dir, target_dir):
+
+    if fs.exists(target_dir):
+
+        if not fs.delete(target_dir, True):
+            raise RuntimeError(
+                f"Không thể xóa thư mục: {target_dir}"
+            )
+
+    if not fs.rename(temp_dir, target_dir):
+        raise RuntimeError(
+            f"Rename thất bại: {temp_dir} -> {target_dir}"
+        )
+
+source_schema = StructType([
+    StructField("customer_id", LongType(), False),
+    StructField("phone_number", StringType(), False),
+    StructField("join_date", DateType(), False)
+])
+
+phone_number_mapping_schema = StructType([
+    StructField("phone_number", StringType(), False),
+    StructField("customer_key", IntegerType(), False)
+])
 
 
 # ==========================================
@@ -30,6 +72,8 @@ SILVER_BUCKET = "silver"
 SOURCE_PREFIX = "pos/customers"
 TARGET_PREFIX = "stage_1/off_customers"
 
+PHONE_NUMBER_MAPPING_PREFIX = "stage_1/phone_number_mapping"
+TEMP_PHONE_NUMBER_MAPPING_PREFIX = "stage_1/_tmp_phone_number_mapping"
 
 # ==========================================
 # ARGUMENTS
@@ -71,6 +115,13 @@ output_path = (
     f"year={year}/month={month}/day={day}"
 )
 
+stg_1_phone_number_mapping_path = (
+    f"s3a://{SILVER_BUCKET}/{PHONE_NUMBER_MAPPING_PREFIX}"
+)
+
+tmp_stg_1_phone_number_mapping_path = (
+    f"s3a://{SILVER_BUCKET}/{TEMP_PHONE_NUMBER_MAPPING_PREFIX}"
+)
 
 # ==========================================
 # SPARK SESSION
@@ -104,6 +155,12 @@ spark = (
 spark.sparkContext.setLogLevel("WARN")
 
 
+fs = get_fs(spark)
+
+Path = spark._jvm.org.apache.hadoop.fs.Path
+
+stg_1_phone_number_mapping_dir = Path(stg_1_phone_number_mapping_path)
+tmp_stg_1_phone_number_mapping_dir = Path(tmp_stg_1_phone_number_mapping_path)
 # ==========================================
 # BRONZE -> SILVER
 # ==========================================
@@ -113,15 +170,95 @@ try:
     print(f"Source: {input_path}")
     print(f"Target: {output_path}")
 
+    if fs.exists(stg_1_phone_number_mapping_dir):
+            stg_1_phone_number_mapping_df = (
+                spark.read
+                .schema(phone_number_mapping_schema)
+                .parquet(
+                    stg_1_phone_number_mapping_path
+                )
+            )
+    else:
+        stg_1_phone_number_mapping_df = (
+            spark.createDataFrame(
+                [],
+                phone_number_mapping_schema
+            )
+        )
+    current_upper_customer_key = stg_1_phone_number_mapping_df.count()
+
     # 1. Read Bronze Parquet
     df = (
         spark.read
+        .schema(source_schema)
         .parquet(input_path)
-        .select(
-            "customer_id",
-            "phone_number"
+    )
+
+    # Nếu muốn join_date ở Silver là StringType
+    df = df.withColumn(
+        "join_date",
+        col("join_date").cast("string")
+    )
+
+    # 2. Normalize phone_number
+    df = df.withColumn(
+        "phone_number",
+        regexp_replace(
+            col("phone_number"),
+            r"^\+",
+            ""
         )
     )
+
+    phone_number_df = df.select(
+        col("phone_number")
+    )
+
+    new_phone_number_df = (
+        phone_number_df
+        .dropDuplicates(["phone_number"])
+        .join(
+            stg_1_phone_number_mapping_df,
+            on="phone_number",
+            how="left"
+        ).where(
+            col("customer_key").isNull()
+        ).select(
+            col("phone_number")
+        )
+    )
+
+    new_phone_number_mapping_rdd = (
+        new_phone_number_df
+        .rdd
+        .zipWithIndex()
+        .map(
+            lambda x: (
+                *x[0],
+                x[1] + current_upper_customer_key
+            )
+        )
+    )
+
+    new_phone_number_mapping_df = (
+        spark.createDataFrame(
+            new_phone_number_mapping_rdd,
+            phone_number_mapping_schema
+        )
+    )
+
+    stg_1_phone_number_mapping_df = (
+        stg_1_phone_number_mapping_df
+        .unionByName(
+            new_phone_number_mapping_df
+        )
+    )
+
+    df = df.join(
+        stg_1_phone_number_mapping_df,
+        on="phone_number",
+        how="inner"
+    ).drop("phone_number")
 
     df = df.repartition(4)
 
@@ -135,6 +272,18 @@ try:
         .format("parquet")
         .mode("overwrite")
         .save(output_path)
+    )
+    (
+        stg_1_phone_number_mapping_df.write
+        .format("parquet")
+        .mode("overwrite")
+        .save(tmp_stg_1_phone_number_mapping_path)
+    )
+
+    replace_directory(
+        fs, 
+        tmp_stg_1_phone_number_mapping_dir,
+        stg_1_phone_number_mapping_dir
     )
 
     print(f"Successfully processed {date_str}")
