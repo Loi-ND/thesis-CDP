@@ -650,6 +650,11 @@ stg_2_fact_category_df = (
         )
         .alias("affinity_30d"),
         coalesce(
+            col("affinity_per_customer_30d"), 
+            lit(0.0)
+        )
+        .alias("affinity_per_customer_30d"),
+        coalesce(
             col("num_onl_view_30d"),
             lit(0)
         )
@@ -663,7 +668,11 @@ stg_2_fact_category_df = (
             col("num_onl_purchases_30d"),
             lit(0)
         )
-        .alias("num_onl_purchases_30d")
+        .alias("num_onl_purchases_30d"),
+        coalesce(
+            col("num_off_purchases_30d"),
+            lit(0)
+        ).alias("num_off_purchases_30d")
     )
 )
 

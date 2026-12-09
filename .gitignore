@@ -4,3 +4,4 @@ data
 logs
 infra/spark/aws-java-sdk-bundle-1.12.262.jar
 mc.exe
+*.jar
